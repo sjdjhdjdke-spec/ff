@@ -75,14 +75,23 @@ public class FloatingPanelService extends Service {
     private class GuideView extends View{
         Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);float downX,downY;int oldX,oldY;boolean rotate;
         GuideView(){super(FloatingPanelService.this);setBackgroundColor(Color.TRANSPARENT);}
-        protected void onDraw(Canvas c){float sx=dp(25),sy=getHeight()/2f,len=dp(175);float ex=sx+(float)Math.cos(angle)*len,ey=sy+(float)Math.sin(angle)*len;
-            p.setColor(0x44300000);c.drawRoundRect(2,2,getWidth()-2,getHeight()-2,dp(13),dp(13),p);
-            p.setColor(guideColor);p.setStrokeWidth(dp(4));p.setStrokeCap(Paint.Cap.ROUND);c.drawLine(sx,sy,ex,ey,p);
-            p.setColor(Color.WHITE);c.drawCircle(sx,sy,dp(6),p);p.setColor(guideColor);c.drawCircle(ex,ey,dp(9),p);
+        protected void onDraw(Canvas c){
+            float cx=getWidth()/2f, cy=getHeight()/2f;
+            p.setColor(0x55300008); c.drawRoundRect(2,2,getWidth()-2,getHeight()-2,dp(13),dp(13),p);
+            // Head-height practice reticle: a clear center marker, not a player detector.
+            p.setColor(guideColor); p.setStrokeWidth(dp(3)); p.setStrokeCap(Paint.Cap.ROUND);
+            c.drawLine(cx-dp(72),cy,cx-dp(15),cy,p);
+            c.drawLine(cx+dp(15),cy,cx+dp(72),cy,p);
+            c.drawLine(cx,cy-dp(24),cx,cy-dp(13),p);
+            c.drawLine(cx,cy+dp(13),cx,cy+dp(24),p);
+            c.drawCircle(cx,cy,dp(13),p);
+            p.setStyle(Paint.Style.STROKE); c.drawCircle(cx,cy,dp(21),p); p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.WHITE); c.drawCircle(cx,cy,dp(3),p);
+            p.setColor(guideColor); c.drawCircle(cx+dp(72),cy,dp(5),p);
         }
         public boolean onTouchEvent(MotionEvent e){
-            if(e.getAction()==0){downX=e.getRawX();downY=e.getRawY();oldX=guideLp.x;oldY=guideLp.y;float ex=dp(25)+(float)Math.cos(angle)*dp(175),ey=getHeight()/2f+(float)Math.sin(angle)*dp(175);rotate=Math.hypot(e.getX()-ex,e.getY()-ey)<dp(30);return true;}
-            if(e.getAction()==2){if(rotate){angle=(float)Math.atan2(e.getY()-getHeight()/2f,e.getX()-dp(25));prefs.edit().putFloat("guide_angle",angle).apply();invalidate();}else{guideLp.x=oldX+(int)(e.getRawX()-downX);guideLp.y=oldY+(int)(e.getRawY()-downY);try{wm.updateViewLayout(this,guideLp);}catch(Exception ignored){}}return true;}
+            if(e.getAction()==0){downX=e.getRawX();downY=e.getRawY();oldX=guideLp.x;oldY=guideLp.y;float cx=getWidth()/2f,cy=getHeight()/2f;rotate=Math.hypot(e.getX()-(cx+dp(72)),e.getY()-cy)<dp(28);return true;}
+            if(e.getAction()==2){if(rotate){angle=(float)Math.atan2(e.getY()-getHeight()/2f,e.getX()-getWidth()/2f);prefs.edit().putFloat("guide_angle",angle).apply();invalidate();}else{guideLp.x=oldX+(int)(e.getRawX()-downX);guideLp.y=oldY+(int)(e.getRawY()-downY);try{wm.updateViewLayout(this,guideLp);}catch(Exception ignored){}}return true;}
             return e.getAction()==1;
         }
     }
