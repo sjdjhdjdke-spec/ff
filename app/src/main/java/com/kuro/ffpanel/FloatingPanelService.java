@@ -1,143 +1,93 @@
 package com.kuro.ffpanel;
 
-import android.app.Service;
-import android.content.Intent;
-import android.content.SharedPreferences;
-import android.graphics.Canvas;
-import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.PixelFormat;
+import android.app.*;
+import android.content.*;
+import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Build;
-import android.os.IBinder;
+import android.os.*;
 import android.view.*;
 import android.widget.*;
 
 public class FloatingPanelService extends Service {
+    private static final String CHANNEL="kuro_overlay";
     private WindowManager wm;
-    private View bubble, panel;
-    private ManualAimGuideView guide;
-    private WindowManager.LayoutParams bubbleLp, guideLp;
-    private int type;
+    private View bubble,panel,guide;
+    private WindowManager.LayoutParams bubbleLp,guideLp;
     private SharedPreferences prefs;
+    private int type;
+    private float angle=-0.35f;
+    private int guideColor=0xFFFF263F;
 
-    @Override public void onCreate() {
+    @Override public void onCreate(){
         super.onCreate();
-        wm = (WindowManager)getSystemService(WINDOW_SERVICE);
-        prefs = getSharedPreferences("kuro_panel_settings", MODE_PRIVATE);
-        type = Build.VERSION.SDK_INT >= 26
-            ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            : WindowManager.LayoutParams.TYPE_PHONE;
+        createNotification();
+        wm=(WindowManager)getSystemService(WINDOW_SERVICE);
+        prefs=getSharedPreferences("kuro_panel_settings",MODE_PRIVATE);
+        angle=prefs.getFloat("guide_angle",-0.35f);
+        type=Build.VERSION.SDK_INT>=26?WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY:WindowManager.LayoutParams.TYPE_PHONE;
         createBubble();
-        if (prefs.getBoolean("aim_guide", false)) showGuide();
+        if(prefs.getBoolean("aim_guide",false))showGuide();
     }
-
-    private void createBubble() {
-        TextView logo = new TextView(this);
-        logo.setText("K"); logo.setTextColor(Color.WHITE); logo.setTextSize(22);
-        logo.setGravity(Gravity.CENTER); logo.setBackground(round(0xFFE51D3E,100));
-        bubble = logo;
-        bubbleLp = new WindowManager.LayoutParams(dp(54),dp(54),type,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT);
-        bubbleLp.gravity=Gravity.RIGHT|Gravity.CENTER_VERTICAL; bubbleLp.x=dp(10);
-        bubble.setOnTouchListener(new View.OnTouchListener() {
-            float sx,sy; int ox,oy; boolean moved;
-            public boolean onTouch(View v,MotionEvent e) {
-                if(e.getAction()==MotionEvent.ACTION_DOWN){sx=e.getRawX();sy=e.getRawY();ox=bubbleLp.x;oy=bubbleLp.y;moved=false;return true;}
-                if(e.getAction()==MotionEvent.ACTION_UP){if(!moved)togglePanel();return true;}
-                if(e.getAction()==MotionEvent.ACTION_MOVE){
-                    float dx=e.getRawX()-sx,dy=e.getRawY()-sy;
-                    if(Math.abs(dx)+Math.abs(dy)>12)moved=true;
-                    if(moved){bubbleLp.x=Math.max(0,ox-(int)dx);bubbleLp.y=oy+(int)dy;try{wm.updateViewLayout(bubble,bubbleLp);}catch(Exception ignored){}}
-                    return true;
-                } return true;
-            }
-        });
+    private void createNotification(){
+        NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+        if(Build.VERSION.SDK_INT>=26)nm.createNotificationChannel(new NotificationChannel(CHANNEL,"KURO floating panel",NotificationManager.IMPORTANCE_LOW));
+        Notification n;
+        if(Build.VERSION.SDK_INT>=26)n=new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_view).setContentTitle("KURO FF PANEL running").setContentText("Floating manual guide is available").setOngoing(true).build();
+        else n=new Notification.Builder(this).setSmallIcon(android.R.drawable.ic_menu_view).setContentTitle("KURO FF PANEL running").setContentText("Floating manual guide is available").setOngoing(true).build();
+        startForeground(41,n);
+    }
+    private void createBubble(){
+        TextView logo=new TextView(this);logo.setText("K");logo.setTextColor(Color.WHITE);logo.setTextSize(22);logo.setGravity(Gravity.CENTER);logo.setBackground(round(0xFFE51D3E,100));bubble=logo;
+        bubbleLp=new WindowManager.LayoutParams(dp(54),dp(54),type,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);
+        bubbleLp.gravity=Gravity.RIGHT|Gravity.CENTER_VERTICAL;bubbleLp.x=dp(10);
+        bubble.setOnTouchListener(new View.OnTouchListener(){float x,y;int ox,oy;boolean drag;
+            public boolean onTouch(View v,MotionEvent e){
+                if(e.getAction()==0){x=e.getRawX();y=e.getRawY();ox=bubbleLp.x;oy=bubbleLp.y;drag=false;return true;}
+                if(e.getAction()==1){if(!drag)togglePanel();return true;}
+                if(e.getAction()==2){float dx=e.getRawX()-x,dy=e.getRawY()-y;if(Math.abs(dx)+Math.abs(dy)>12)drag=true;if(drag){bubbleLp.x=Math.max(0,ox-(int)dx);bubbleLp.y=oy+(int)dy;try{wm.updateViewLayout(bubble,bubbleLp);}catch(Exception ignored){}}return true;}return true;
+            }});
         wm.addView(bubble,bubbleLp);
     }
-
-    private void togglePanel() {
+    private void togglePanel(){
         if(panel!=null){try{wm.removeView(panel);}catch(Exception ignored){}panel=null;return;}
-        LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(14),dp(12),dp(14),dp(12)); box.setBackground(round(0xF019191F,18));
-        TextView head=new TextView(this); head.setText("KURO QUICK PANEL   ×");
-        head.setTextColor(0xFFFF4058);head.setTextSize(17);head.setPadding(0,0,0,dp(8));
-        head.setOnClickListener(v->togglePanel());box.addView(head);
+        LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(14),dp(12),dp(14),dp(12));box.setBackground(round(0xF019191F,18));
+        TextView title=new TextView(this);title.setText("KURO QUICK PANEL   ×");title.setTextColor(0xFFFF4058);title.setTextSize(17);title.setOnClickListener(v->togglePanel());box.addView(title);
         addSwitch(box,"MANUAL AIM GUIDE","aim_guide");
         addSwitch(box,"HEADSHOT PRACTICE","headshot_practice");
         addSwitch(box,"SENSITIVITY NOTES","sensitivity_notes");
         addSwitch(box,"HUD LAYOUT TIPS","hud_tips");
-        TextView note=new TextView(this);
-        note.setText("Manual Guide: drag the guide box to move it; drag the line tip to change its angle. It does not detect enemies or control game aim.");
-        note.setTextColor(0xFFBBBBBB);note.setTextSize(11);note.setPadding(0,dp(8),0,0);box.addView(note);
-        panel=box;
-        WindowManager.LayoutParams p=new WindowManager.LayoutParams(dp(260),-2,type,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT);
-        p.gravity=Gravity.RIGHT|Gravity.CENTER_VERTICAL;p.x=dp(70);wm.addView(panel,p);
+        TextView tip=new TextView(this);tip.setText("Manual overlay only: drag the guide body to move it; drag the white endpoint to rotate the line. It does not detect players or move the game's crosshair.");tip.setTextColor(0xFFCCCCCC);tip.setTextSize(11);tip.setPadding(0,dp(8),0,0);box.addView(tip);
+        panel=box;WindowManager.LayoutParams p=new WindowManager.LayoutParams(dp(265),-2,type,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);
+        p.gravity=Gravity.RIGHT|Gravity.CENTER_VERTICAL;p.x=dp(68);wm.addView(panel,p);
     }
-
-    private void addSwitch(LinearLayout box,String label,String key) {
-        Switch s=new Switch(this);s.setText(label);s.setTextColor(Color.WHITE);s.setTextSize(13);
-        s.setPadding(0,dp(5),0,dp(5));s.setChecked(prefs.getBoolean(key,false));box.addView(s);
-        s.setOnCheckedChangeListener((button,on)->{
-            prefs.edit().putBoolean(key,on).apply();
-            if("aim_guide".equals(key)){if(on)showGuide();else hideGuide();}
-            Toast.makeText(this,label+(on?" ON":" OFF"),Toast.LENGTH_SHORT).show();
-        });
+    private void addSwitch(LinearLayout box,String label,String key){
+        Switch s=new Switch(this);s.setText(label);s.setTextColor(Color.WHITE);s.setTextSize(13);s.setChecked(prefs.getBoolean(key,false));box.addView(s);
+        s.setOnCheckedChangeListener((b,on)->{prefs.edit().putBoolean(key,on).apply();if("aim_guide".equals(key)){if(on)showGuide();else hideGuide();}});
     }
-
-    private void showGuide() {
+    private void showGuide(){
         if(guide!=null)return;
-        guide=new ManualAimGuideView();
-        guideLp=new WindowManager.LayoutParams(dp(220),dp(130),type,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT);
-        guideLp.gravity=Gravity.TOP|Gravity.LEFT;guideLp.x=dp(90);guideLp.y=dp(260);
-        try{wm.addView(guide,guideLp);}catch(Exception e){guide=null;Toast.makeText(this,"Overlay permission required",Toast.LENGTH_LONG).show();}
+        guide=new GuideView();
+        guideLp=new WindowManager.LayoutParams(dp(230),dp(150),type,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);
+        guideLp.gravity=Gravity.TOP|Gravity.LEFT;guideLp.x=dp(70);guideLp.y=dp(250);
+        try{wm.addView(guide,guideLp);}catch(Exception e){guide=null;Toast.makeText(this,"Allow Display over other apps permission",Toast.LENGTH_LONG).show();}
     }
     private void hideGuide(){if(guide!=null){try{wm.removeView(guide);}catch(Exception ignored){}guide=null;}}
-
-    private class ManualAimGuideView extends View {
-        private final Paint line=new Paint(3), dot=new Paint(3), bg=new Paint(3);
-        private float angle=-0.35f; private float downX,downY; private int startX,startY; private boolean rotate;
-        ManualAimGuideView(){
-            super(FloatingPanelService.this);
-            line.setColor(0xFFFF263F);line.setStrokeWidth(dp(4));line.setStrokeCap(Paint.Cap.ROUND);
-            dot.setColor(Color.WHITE);bg.setColor(0x5530000A);setLayerType(View.LAYER_TYPE_SOFTWARE,null);
+    private class GuideView extends View{
+        Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);float downX,downY;int oldX,oldY;boolean rotate;
+        GuideView(){super(FloatingPanelService.this);setBackgroundColor(Color.TRANSPARENT);}
+        protected void onDraw(Canvas c){float sx=dp(25),sy=getHeight()/2f,len=dp(175);float ex=sx+(float)Math.cos(angle)*len,ey=sy+(float)Math.sin(angle)*len;
+            p.setColor(0x44300000);c.drawRoundRect(2,2,getWidth()-2,getHeight()-2,dp(13),dp(13),p);
+            p.setColor(guideColor);p.setStrokeWidth(dp(4));p.setStrokeCap(Paint.Cap.ROUND);c.drawLine(sx,sy,ex,ey,p);
+            p.setColor(Color.WHITE);c.drawCircle(sx,sy,dp(6),p);p.setColor(guideColor);c.drawCircle(ex,ey,dp(9),p);
         }
-        @Override protected void onDraw(Canvas c){
-            super.onDraw(c);float w=getWidth(),h=getHeight();
-            c.drawRoundRect(dp(3),dp(3),w-dp(3),h-dp(3),dp(12),dp(12),bg);
-            float sx=dp(24),sy=h/2f,len=Math.min(w-dp(52),dp(160));
-            float ex=sx+(float)Math.cos(angle)*len,ey=sy+(float)Math.sin(angle)*len;
-            c.drawLine(sx,sy,ex,ey,line);c.drawCircle(sx,sy,dp(5),dot);c.drawCircle(ex,ey,dp(7),line);
-        }
-        @Override public boolean onTouchEvent(MotionEvent e){
-            switch(e.getAction()){
-                case MotionEvent.ACTION_DOWN:
-                    downX=e.getRawX();downY=e.getRawY();startX=guideLp.x;startY=guideLp.y;
-                    float sx=dp(24),sy=getHeight()/2f,len=Math.min(getWidth()-dp(52),dp(160));
-                    float ex=sx+(float)Math.cos(angle)*len,ey=sy+(float)Math.sin(angle)*len;
-                    rotate=Math.hypot(e.getX()-ex,e.getY()-ey)<dp(28);return true;
-                case MotionEvent.ACTION_MOVE:
-                    if(rotate){angle=(float)Math.atan2(e.getY()-getHeight()/2f,e.getX()-dp(24));invalidate();}
-                    else{guideLp.x=startX+(int)(e.getRawX()-downX);guideLp.y=startY+(int)(e.getRawY()-downY);try{wm.updateViewLayout(this,guideLp);}catch(Exception ignored){}}
-                    return true;
-                case MotionEvent.ACTION_UP:return true;
-            }return true;
+        public boolean onTouchEvent(MotionEvent e){
+            if(e.getAction()==0){downX=e.getRawX();downY=e.getRawY();oldX=guideLp.x;oldY=guideLp.y;float ex=dp(25)+(float)Math.cos(angle)*dp(175),ey=getHeight()/2f+(float)Math.sin(angle)*dp(175);rotate=Math.hypot(e.getX()-ex,e.getY()-ey)<dp(30);return true;}
+            if(e.getAction()==2){if(rotate){angle=(float)Math.atan2(e.getY()-getHeight()/2f,e.getX()-dp(25));prefs.edit().putFloat("guide_angle",angle).apply();invalidate();}else{guideLp.x=oldX+(int)(e.getRawX()-downX);guideLp.y=oldY+(int)(e.getRawY()-downY);try{wm.updateViewLayout(this,guideLp);}catch(Exception ignored){}}return true;}
+            return e.getAction()==1;
         }
     }
-
-    private GradientDrawable round(int color,int radius){
-        GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));d.setStroke(dp(1),0xFFFF4058);return d;
-    }
+    private GradientDrawable round(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));d.setStroke(dp(1),0xFFFF4058);return d;}
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
-    @Override public void onDestroy(){
-        hideGuide();
-        if(wm!=null){if(panel!=null)try{wm.removeView(panel);}catch(Exception ignored){}if(bubble!=null)try{wm.removeView(bubble);}catch(Exception ignored){}}
-        super.onDestroy();
-    }
+    @Override public void onDestroy(){hideGuide();if(wm!=null){if(panel!=null)try{wm.removeView(panel);}catch(Exception ignored){}if(bubble!=null)try{wm.removeView(bubble);}catch(Exception ignored){}}super.onDestroy();}
     @Override public IBinder onBind(Intent i){return null;}
 }
